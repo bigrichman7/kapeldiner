@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using QuestPDF.Infrastructure;
@@ -28,6 +29,17 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<EventCompletionService>();
 builder.Services.AddHostedService<EventCompletionBackgroundService>();
 builder.Services.AddHostedService<AdminBootstrapper>();
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders =
+        ForwardedHeaders.XForwardedFor
+        | ForwardedHeaders.XForwardedHost
+        | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 2;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 bool isProduction = builder.Environment.IsProduction();
 string? publicBaseUrl = builder.Configuration["PublicBaseUrl"];
@@ -96,6 +108,7 @@ builder.Services.AddHealthChecks();
 
 WebApplication app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseRouting();
 app.UseAuthentication();
 app.UseMiddleware<CsrfValidationMiddleware>();
