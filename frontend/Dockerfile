@@ -1,11 +1,12 @@
 FROM node:22-alpine AS build
-WORKDIR /app
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
-COPY frontend/ ./
-RUN npm run build
+WORKDIR /workspace
+COPY frontend/package.json frontend/package-lock.json ./frontend/
+RUN npm ci --prefix frontend
+COPY frontend/ ./frontend/
+COPY docs/hall-layout.json ./docs/hall-layout.json
+RUN npm --prefix frontend run build
 
 FROM nginx:1.29-alpine AS runtime
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build /workspace/frontend/dist /usr/share/nginx/html
 EXPOSE 80
