@@ -75,6 +75,6 @@ public sealed class EfAuthenticationTicketStore(IDbContextFactory<KapeldinerServ
 
     private static DateTime GetExpiresAtUtc(AuthenticationTicket ticket)
     {
-        return ticket.Properties.ExpiresUtc?.UtcDateTime ?? DateTime.UtcNow.AddHours(8);
+        return ticket.Properties.ExpiresUtc?.UtcDateTime ?? DateTime.UtcNow.AddHours(24);
     }
 }

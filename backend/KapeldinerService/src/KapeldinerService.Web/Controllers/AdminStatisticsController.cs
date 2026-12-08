@@ -13,7 +13,8 @@ namespace KapeldinerService.Web.Controllers;
 [Route("api/admin/statistics")]
 [Authorize(Policy = "AdministratorOnly")]
 public sealed class AdminStatisticsController(
-    IDbContextFactory<KapeldinerServiceDbContext> contextFactory) : ControllerBase
+    IDbContextFactory<KapeldinerServiceDbContext> contextFactory,
+    TimeProvider timeProvider) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> GetStatistics(
@@ -31,18 +32,39 @@ public sealed class AdminStatisticsController(
         if (eventId.HasValue && eventItems.All(item => item.Id != new EventItemId(eventId.Value)))
             return NotFound(ApiResponse.Failure<object>("EVENT_NOT_FOUND", "Мероприятие не найдено."));
 
-        int totalAllocatedQuotaSeats = await dbContext.EventQuotas
-            .Select(quota => (int?)quota.AvailableSeats)
-            .SumAsync(cancellationToken) ?? 0;
+        DateTime nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        IQueryable<EventItem> aggregateEvents = dbContext.EventItems.AsNoTracking();
+        if (eventId.HasValue)
+        {
+            EventItemId selectedEventId = new(eventId.Value);
+            aggregateEvents = aggregateEvents.Where(item => item.Id == selectedEventId);
+        }
+        else
+        {
+            aggregateEvents = aggregateEvents.Where(item =>
+                item.EndAt <= nowUtc
+                && (item.Status == StatusEvent.Published || item.Status == StatusEvent.Completed));
+        }
+
+        IQueryable<EventQuota> aggregateQuotas =
+            from quota in dbContext.EventQuotas.AsNoTracking()
+            join item in aggregateEvents on quota.EventItemId equals item.Id
+            select quota;
+        int totalAllocatedQuotaSeats = eventId.HasValue
+            ? await dbContext.EventQuotas
+                .Select(quota => (int?)quota.AvailableSeats)
+                .SumAsync(cancellationToken) ?? 0
+            : await aggregateQuotas
+                .Select(quota => (int?)quota.AvailableSeats)
+                .SumAsync(cancellationToken) ?? 0;
 
         var quotaQuery =
-            from quota in dbContext.EventQuotas.AsNoTracking()
+            from quota in aggregateQuotas
             join eventItem in dbContext.EventItems.AsNoTracking()
                 on quota.EventItemId equals eventItem.Id
             join account in dbContext.AuthUsers.AsNoTracking()
                 on quota.UserId equals account.Id into accounts
             from account in accounts.DefaultIfEmpty()
-            where !eventId.HasValue || quota.EventItemId == new EventItemId(eventId.Value)
             select new QuotaRow(
                 quota.UserId,
                 account == null ? null : account.Name,
@@ -50,17 +72,17 @@ public sealed class AdminStatisticsController(
                 quota.UsedSeats);
         QuotaRow[] quotas = await quotaQuery.ToArrayAsync(cancellationToken);
 
-        var ticketQuery = dbContext.Set<ReservationSeat>()
-            .AsNoTracking()
-            .Where(ticket => ticket.VerifiedAtUtc.HasValue
-                && (!eventId.HasValue || ticket.EventItemId == new EventItemId(eventId.Value)))
-            .Select(ticket => new VerifiedTicketRow(
+        var ticketQuery =
+            from ticket in dbContext.Set<ReservationSeat>().AsNoTracking()
+            join item in aggregateEvents on ticket.EventItemId equals item.Id
+            where ticket.VerifiedAtUtc.HasValue
+            select new VerifiedTicketRow(
                 ticket.Reservation.UserId,
                 ticket.EventItemId.Value,
                 ticket.Reservation.EventItem.Title!,
                 ticket.Seat.RowLabel,
                 ticket.Seat.SeatNumber,
-                ticket.VerifiedAtUtc!.Value));
+                ticket.VerifiedAtUtc!.Value);
         VerifiedTicketRow[] verifiedTickets = await ticketQuery.ToArrayAsync(cancellationToken);
         Dictionary<Guid, VerifiedTicketRow[]> ticketsByUser = verifiedTickets
             .GroupBy(ticket => ticket.UserId)

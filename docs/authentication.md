@@ -76,7 +76,8 @@ sharing is not configured by this service.
 
 ## Cookie and session settings
 
-- Session lifetime is eight hours with sliding renewal.
+- Session lifetime is 24 hours with sliding renewal; activity renews the session
+  so it remains valid while the user is active.
 - The session cookie is HttpOnly and `SameSite=Lax`.
 - In Production, cookies use the `__Host-` prefix, `Secure=Always`, and `Path=/`
   (no `Domain` attribute). HTTPS is required.

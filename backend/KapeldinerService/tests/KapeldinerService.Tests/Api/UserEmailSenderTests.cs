@@ -6,6 +6,63 @@ namespace KapeldinerService.Tests.Api;
 public sealed class UserEmailSenderTests
 {
     [Fact]
+    public void CredentialsEmailUsesRequestedCopyAndSignature()
+    {
+        UserEmailTemplate template = UserEmailTemplates.Credentials("Иван Иванов", "ivan", "secret");
+
+        Assert.Equal("Доступ к сервису бронирования билетов", template.Subject);
+        Assert.Contains("Здравствуйте, Иван Иванов!", template.Body, StringComparison.Ordinal);
+        Assert.Contains("Логин: ivan\nПароль: secret", template.Body, StringComparison.Ordinal);
+        Assert.Contains("kapeldiner.kcgumvdspb.ru", template.Body, StringComparison.Ordinal);
+        Assert.Contains("За исключением ведомственной сети", template.Body, StringComparison.Ordinal);
+        Assert.Contains(
+            "Культурный центр ГУ МВД России по г. Санкт-Петербургу и Ленинградской области.",
+            template.Body,
+            StringComparison.Ordinal);
+        Assert.Contains("Тел. +7 (812) 573-25-26", template.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EventQuotaEmailBoldlyHighlightsEventAndSeatCountAndUsesRequestedSubject()
+    {
+        UserEmailTemplate template = UserEmailTemplates.EventQuota(
+            "Иван Иванов",
+            "Вечер музыки",
+            new DateTimeOffset(2026, 10, 20, 18, 30, 0, TimeSpan.FromHours(3)),
+            4,
+            "https://kapeldiner.kcgumvdspb.ru/");
+
+        Assert.Equal("«Вечер музыки» — ваша квота", template.Subject);
+        Assert.DoesNotContain("Новое мероприятие", template.Subject, StringComparison.Ordinal);
+        Assert.Contains("20.10.2026 в 18:30", template.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("время московское", template.Body, StringComparison.Ordinal);
+        Assert.Contains(
+            "<strong>«Вечер музыки», которое состоится 20.10.2026 в 18:30</strong>",
+            template.HtmlBody,
+            StringComparison.Ordinal);
+        Assert.Contains("Для вас выделено мест: <strong>4</strong>", template.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("Тел. +7 (812) 573-25-26", template.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TicketEmailUsesRequestedSubjectHighlightsTitleAndIncludesSignature()
+    {
+        UserEmailTemplate template = UserEmailTemplates.Tickets("Иван Иванов", "Вечер музыки");
+
+        Assert.Equal("Билеты на «Вечер музыки»", template.Subject);
+        Assert.DoesNotContain("мероприятие", template.Subject, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "<strong style=\"color: #000000\">«Вечер музыки»</strong>",
+            template.HtmlBody,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "Культурный центр ГУ МВД России по г. Санкт-Петербургу и Ленинградской области.",
+            template.Body,
+            StringComparison.Ordinal);
+        Assert.Contains("Тел. +7 (812) 573-25-26", template.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task MissingSmtpConfigurationIsReportedWithoutAttemptingDelivery()
     {
         var sender = new SmtpUserEmailSender(new ConfigurationBuilder().Build());

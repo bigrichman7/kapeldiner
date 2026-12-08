@@ -1099,8 +1099,14 @@ public sealed class EventManagementApiTests : IClassFixture<UserManagementApiFac
         int previousAllocatedSeats;
         await using (KapeldinerServiceDbContext dbContext = await _factory.CreateDbContextAsync())
         {
-            previousAllocatedSeats = await dbContext.EventQuotas
-                .Select(quota => (int?)quota.AvailableSeats)
+            dbContext.Entry(firstEvent).Property(item => item.StardAt).CurrentValue = nowUtc.AddHours(-3);
+            dbContext.Entry(firstEvent).Property(item => item.EndAt).CurrentValue = nowUtc.AddHours(-1);
+            previousAllocatedSeats = await (
+                from quota in dbContext.EventQuotas
+                join item in dbContext.EventItems on quota.EventItemId equals item.Id
+                where item.EndAt <= nowUtc
+                    && (item.Status == StatusEvent.Published || item.Status == StatusEvent.Completed)
+                select (int?)quota.AvailableSeats)
                 .SumAsync() ?? 0;
             dbContext.AuthUsers.Add(new AuthUser
             {
@@ -1125,25 +1131,31 @@ public sealed class EventManagementApiTests : IClassFixture<UserManagementApiFac
         JsonElement allStatistics = allBody.RootElement.GetProperty("data");
         JsonElement department = Assert.Single(allStatistics.GetProperty("departments").EnumerateArray());
         Assert.Equal(HttpStatusCode.OK, allResponse.StatusCode);
-        Assert.Equal(previousAllocatedSeats + 9, allStatistics.GetProperty("totalAllocatedQuotaSeats").GetInt32());
-        Assert.Equal(9, allStatistics.GetProperty("allocatedQuotaSeats").GetInt32());
-        Assert.Equal(3, allStatistics.GetProperty("bookedSeats").GetInt32());
-        Assert.Equal(2, allStatistics.GetProperty("verifiedSeats").GetInt32());
+        Assert.Equal(previousAllocatedSeats + 4, allStatistics.GetProperty("totalAllocatedQuotaSeats").GetInt32());
+        Assert.Equal(4, allStatistics.GetProperty("allocatedQuotaSeats").GetInt32());
+        Assert.Equal(2, allStatistics.GetProperty("bookedSeats").GetInt32());
+        Assert.Equal(1, allStatistics.GetProperty("verifiedSeats").GetInt32());
         Assert.Equal("Statistics department", department.GetProperty("name").GetString());
-        Assert.Equal(2, department.GetProperty("tickets").GetArrayLength());
+        Assert.Equal(1, department.GetProperty("tickets").GetArrayLength());
+        Guid[] availableEventIds = allStatistics.GetProperty("events")
+            .EnumerateArray()
+            .Select(item => item.GetProperty("eventId").GetGuid())
+            .ToArray();
+        Assert.Contains(firstEvent.Id.Value, availableEventIds);
+        Assert.Contains(secondEvent.Id.Value, availableEventIds);
 
         using HttpResponseMessage eventResponse = await SendAsAdminAsync(
             HttpMethod.Get,
-            $"/api/admin/statistics?eventId={firstEvent.Id.Value:D}");
+            $"/api/admin/statistics?eventId={secondEvent.Id.Value:D}");
         using JsonDocument eventBody = await JsonDocument.ParseAsync(await eventResponse.Content.ReadAsStreamAsync());
         JsonElement eventStatistics = eventBody.RootElement.GetProperty("data");
         JsonElement eventDepartment = Assert.Single(eventStatistics.GetProperty("departments").EnumerateArray());
         Assert.Equal(HttpStatusCode.OK, eventResponse.StatusCode);
         Assert.Equal(previousAllocatedSeats + 9, eventStatistics.GetProperty("totalAllocatedQuotaSeats").GetInt32());
-        Assert.Equal(4, eventStatistics.GetProperty("allocatedQuotaSeats").GetInt32());
-        Assert.Equal(2, eventStatistics.GetProperty("bookedSeats").GetInt32());
+        Assert.Equal(5, eventStatistics.GetProperty("allocatedQuotaSeats").GetInt32());
+        Assert.Equal(1, eventStatistics.GetProperty("bookedSeats").GetInt32());
         Assert.Equal(1, eventStatistics.GetProperty("verifiedSeats").GetInt32());
-        Assert.Equal("1", eventDepartment.GetProperty("tickets")[0].GetProperty("rowLabel").GetString());
+        Assert.Equal("2", eventDepartment.GetProperty("tickets")[0].GetProperty("rowLabel").GetString());
         Assert.Equal(1, eventDepartment.GetProperty("tickets")[0].GetProperty("seatNumber").GetInt32());
 
         using HttpResponseMessage forbiddenResponse =
