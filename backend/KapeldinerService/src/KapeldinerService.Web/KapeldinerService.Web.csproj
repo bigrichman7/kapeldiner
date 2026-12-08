@@ -10,6 +10,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="KapeldinerService.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="../../../../docs/hall-layout.json"
                       LogicalName="KapeldinerService.Web.hall-layout.json" />
     <EmbeddedResource Include="Assets/ticket-logo.jpg"

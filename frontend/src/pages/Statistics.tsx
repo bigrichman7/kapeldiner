@@ -89,9 +89,11 @@ export function StatisticsPage() {
             <div className="stat-card"><span>Подтверждено проходов</span><strong>{numberFormatter.format(statistics.verifiedSeats)}</strong></div>
             <div className="stat-card"><span>Посещаемость от бронирований</span><strong>{percentage(statistics.verifiedSeats, statistics.bookedSeats)}</strong></div>
             <div className="stat-card statistics-lifetime-card">
-              <span>Квот по всем мероприятиям за всё время</span>
+              <span>{eventId ? 'Квот по всем мероприятиям за всё время' : 'Квот по прошедшим мероприятиям'}</span>
               <strong>{numberFormatter.format(statistics.totalAllocatedQuotaSeats)}</strong>
-              <small>Сумма сохранённых квот; прежние значения изменённых или удалённых квот не учитываются.</small>
+              <small>{eventId
+                ? 'Сумма сохранённых квот; прежние значения изменённых или удалённых квот не учитываются.'
+                : 'Сумма сохранённых квот прошедших мероприятий; предстоящие мероприятия не учитываются.'}</small>
             </div>
           </div>
 

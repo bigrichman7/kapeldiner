@@ -62,12 +62,8 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
         string password,
         CancellationToken cancellationToken)
     {
-        string body = $"Здравствуйте, {name}!\n\n"
-            + $"Для входа используйте логин: {login}\n"
-            + $"Пароль: {password}\n\n"
-            + "Это постоянный пароль для учетной записи.";
-
-        return await SendAsync(email, "Доступ к Капельдинеру", body, cancellationToken);
+        UserEmailTemplate template = UserEmailTemplates.Credentials(name, login, password);
+        return await SendAsync(email, template.Subject, template.Body, cancellationToken);
     }
 
     public Task<EmailSendResult> SendPasswordResetAsync(
@@ -91,19 +87,13 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
         int availableSeats,
         CancellationToken cancellationToken)
     {
-        string eventDate = startAt.ToString("dd.MM.yyyy 'в' HH:mm", CultureInfo.GetCultureInfo("ru-RU"));
-        string subjectTitle = eventTitle.Replace('\r', ' ').Replace('\n', ' ');
-        string? publicBaseUrl = configuration["PublicBaseUrl"];
-        string siteLink = string.IsNullOrWhiteSpace(publicBaseUrl)
-            ? string.Empty
-            : $"Забронировать места можно на сайте: {publicBaseUrl.TrimEnd('/')}\n\n";
-        string body = $"Здравствуйте, {name}!\n\n"
-            + $"Опубликовано новое мероприятие «{eventTitle}», которое состоится {eventDate} (время московское).\n"
-            + $"Для вас выделено мест: {availableSeats}.\n\n"
-            + siteLink
-            + "С уважением,\nКапельдинер";
-
-        return SendAsync(email, $"Новое мероприятие «{subjectTitle}» — ваша квота", body, cancellationToken);
+        UserEmailTemplate template = UserEmailTemplates.EventQuota(
+            name,
+            eventTitle,
+            startAt,
+            availableSeats,
+            configuration["PublicBaseUrl"]);
+        return SendAsync(email, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
     }
 
     public Task<EmailSendResult> SendEventCancelledAsync(
@@ -139,11 +129,14 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
         byte[] pdf,
         CancellationToken cancellationToken)
     {
-        string subjectTitle = eventTitle.Replace('\r', ' ').Replace('\n', ' ');
-        string body = $"Здравствуйте, {name}!\n\n"
-            + $"Во вложении ваши билеты на мероприятие «{eventTitle}».\n\n"
-            + "С уважением,\nКапельдинер";
-        return SendAsync(email, $"Билеты на мероприятие «{subjectTitle}»", body, cancellationToken, pdf);
+        UserEmailTemplate template = UserEmailTemplates.Tickets(name, eventTitle);
+        return SendAsync(
+            email,
+            template.Subject,
+            template.Body,
+            cancellationToken,
+            pdfAttachment: pdf,
+            htmlBody: template.HtmlBody);
     }
 
     private async Task<EmailSendResult> SendAsync(
@@ -151,7 +144,8 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
         string subject,
         string body,
         CancellationToken cancellationToken,
-        byte[]? pdfAttachment = null)
+        byte[]? pdfAttachment = null,
+        string? htmlBody = null)
     {
         string? host = configuration["Email:Smtp:Host"];
         string? fromAddress = configuration["Email:Smtp:FromAddress"];
@@ -179,6 +173,11 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
             BodyEncoding = Encoding.UTF8,
             SubjectEncoding = Encoding.UTF8
         };
+        if (!string.IsNullOrWhiteSpace(htmlBody))
+        {
+            message.AlternateViews.Add(
+                AlternateView.CreateAlternateViewFromString(htmlBody, Encoding.UTF8, "text/html"));
+        }
         try
         {
             message.From = new MailAddress(fromAddress, fromName);

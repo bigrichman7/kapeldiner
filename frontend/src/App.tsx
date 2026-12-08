@@ -179,14 +179,14 @@ function LoginPage() {
         <p className="muted">Управляйте мероприятиями и бронированием мест.</p>
         {initialError && <Alert variant="error">{initialError}</Alert>}
         {error && <Alert variant="error">{error}</Alert>}
-        <form className="form-stack" onSubmit={submit}>
+        <form className="form-stack" autoComplete="on" onSubmit={submit}>
           <label className="field">
             <span>Логин</span>
-            <input autoComplete="username" required value={login} onChange={(event) => setLogin(event.target.value)} />
+            <input name="username" autoComplete="username" required value={login} onChange={(event) => setLogin(event.target.value)} />
           </label>
           <label className="field">
             <span>Пароль</span>
-            <input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+            <input name="password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
           </label>
           <Button type="submit" disabled={busy} className="full-width">{busy ? 'Входим…' : 'Войти'}</Button>
         </form>
