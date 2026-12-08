@@ -13,11 +13,42 @@ public sealed class UserEmailSenderTests
         Assert.Equal("Доступ к сервису бронирования билетов", template.Subject);
         Assert.Contains("Здравствуйте, Иван Иванов!", template.Body, StringComparison.Ordinal);
         Assert.Contains("Логин: ivan\nПароль: secret", template.Body, StringComparison.Ordinal);
-        Assert.Contains("kapeldiner.kcgumvdspb.ru", template.Body, StringComparison.Ordinal);
-        Assert.Contains("За исключением ведомственной сети", template.Body, StringComparison.Ordinal);
+        Assert.Contains("https://kapeldiner.kcgumvdspb.ru/.", template.Body, StringComparison.Ordinal);
+        Assert.Contains(
+            "<a href=\"https://kapeldiner.kcgumvdspb.ru/\">https://kapeldiner.kcgumvdspb.ru/</a>",
+            template.HtmlBody,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "За исключением ведомственной сети вы можете пользоваться сервисом с любого устройства.",
+            template.Body,
+            StringComparison.Ordinal);
         Assert.Contains(
             "Культурный центр ГУ МВД России по г. Санкт-Петербургу и Ленинградской области.",
             template.Body,
+            StringComparison.Ordinal);
+        Assert.Contains("Тел. +7 (812) 573-25-26", template.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EventCancellationEmailHighlightsTitleAndIncludesOnlyScheduledStartAndSignature()
+    {
+        UserEmailTemplate template = UserEmailTemplates.EventCancelled(
+            "Иван Иванов",
+            "Вечер музыки",
+            new DateTimeOffset(2026, 12, 10, 18, 30, 0, TimeSpan.FromHours(3)));
+
+        Assert.Equal("Мероприятие «Вечер музыки» отменено", template.Subject);
+        Assert.Contains(
+            "Вечер музыки» должно было состояться 10 декабря 2026 в 18:30",
+            template.Body,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("закончиться", template.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("время московское", template.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Описание:", template.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("квота", template.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "<strong>«Вечер музыки»</strong> должно было состояться 10 декабря 2026 в 18:30",
+            template.HtmlBody,
             StringComparison.Ordinal);
         Assert.Contains("Тел. +7 (812) 573-25-26", template.Body, StringComparison.Ordinal);
     }

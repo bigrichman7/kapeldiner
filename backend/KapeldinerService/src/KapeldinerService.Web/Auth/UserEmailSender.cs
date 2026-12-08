@@ -106,20 +106,8 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
         int availableSeats,
         CancellationToken cancellationToken)
     {
-        string eventDate = startAt.ToString("dd.MM.yyyy 'в' HH:mm", CultureInfo.GetCultureInfo("ru-RU"));
-        string eventEndDate = endAt.ToString("dd.MM.yyyy 'в' HH:mm", CultureInfo.GetCultureInfo("ru-RU"));
-        string subjectTitle = eventTitle.Replace('\r', ' ').Replace('\n', ' ');
-        string description = string.IsNullOrWhiteSpace(eventDescription)
-            ? string.Empty
-            : $"\nОписание: {eventDescription}\n";
-        string body = $"Здравствуйте, {name}!\n\n"
-            + $"К сожалению, мероприятие «{eventTitle}», которое должно было состояться {eventDate} "
-            + $"и закончиться {eventEndDate} (время московское), отменено.\n"
-            + description
-            + $"Для вас была выделена квота на {availableSeats} мест.\n\n"
-            + "С уважением,\nКапельдинер";
-
-        return SendAsync(email, $"Мероприятие «{subjectTitle}» отменено", body, cancellationToken);
+        UserEmailTemplate template = UserEmailTemplates.EventCancelled(name, eventTitle, startAt);
+        return SendAsync(email, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
     }
 
     public Task<EmailSendResult> SendTicketsAsync(

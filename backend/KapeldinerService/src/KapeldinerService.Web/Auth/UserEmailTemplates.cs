@@ -21,11 +21,42 @@ internal static class UserEmailTemplates
             + $"Логин: {login}\n"
             + $"Пароль: {password}\n"
             + "Вы сможете изменить пароль после входа в учетную запись.\n\n"
-            + "Для входа воспользуйтесь ссылкой kapeldiner.kcgumvdspb.ru.\n"
-            + "За исключением ведомственной сети, вы можете пользоваться сервисом с любого устройства.\n\n"
+            + "Для входа воспользуйтесь ссылкой https://kapeldiner.kcgumvdspb.ru/.\n"
+            + "За исключением ведомственной сети вы можете пользоваться сервисом с любого устройства.\n\n"
             + Signature;
 
-        return new UserEmailTemplate("Доступ к сервису бронирования билетов", body);
+        string htmlBody = $"<p>Здравствуйте, {WebUtility.HtmlEncode(name)}!</p>"
+            + "<p>Для Вас открыт доступ в сервис бронирования билетов на мероприятия "
+            + "Культурного центра ГУ МВД России по г. Санкт-Петербургу и Ленинградской области.</p>"
+            + "<p>Данные для входа:<br>"
+            + $"Логин: {WebUtility.HtmlEncode(login)}<br>"
+            + $"Пароль: {WebUtility.HtmlEncode(password)}<br>"
+            + "Вы сможете изменить пароль после входа в учетную запись.</p>"
+            + "<p>Для входа воспользуйтесь ссылкой "
+            + "<a href=\"https://kapeldiner.kcgumvdspb.ru/\">https://kapeldiner.kcgumvdspb.ru/</a>.<br>"
+            + "За исключением ведомственной сети вы можете пользоваться сервисом с любого устройства.</p>"
+            + HtmlSignature;
+
+        return new UserEmailTemplate("Доступ к сервису бронирования билетов", body, htmlBody);
+    }
+
+    public static UserEmailTemplate EventCancelled(
+        string name,
+        string eventTitle,
+        DateTimeOffset startAt)
+    {
+        string eventDate = startAt.ToString("dd MMMM yyyy 'в' HH:mm", CultureInfo.GetCultureInfo("ru-RU"));
+        string subjectTitle = CleanSubject(eventTitle);
+        string body = $"Здравствуйте, {name}!\n\n"
+            + $"К сожалению, мероприятие «{eventTitle}» должно было состояться {eventDate}, но было отменено.\n\n"
+            + Signature;
+        string htmlBody = $"<p>Здравствуйте, {WebUtility.HtmlEncode(name)}!</p>"
+            + "<p>К сожалению, мероприятие "
+            + $"<strong>«{WebUtility.HtmlEncode(eventTitle)}»</strong> должно было состояться "
+            + $"{WebUtility.HtmlEncode(eventDate)}, но было отменено.</p>"
+            + HtmlSignature;
+
+        return new UserEmailTemplate($"Мероприятие «{subjectTitle}» отменено", body, htmlBody);
     }
 
     public static UserEmailTemplate EventQuota(
