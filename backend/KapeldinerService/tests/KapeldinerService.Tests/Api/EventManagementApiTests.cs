@@ -267,6 +267,23 @@ public sealed class EventManagementApiTests : IClassFixture<UserManagementApiFac
         using JsonDocument updateBody = await JsonDocument.ParseAsync(await updateResponse.Content.ReadAsStreamAsync());
         Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
         Assert.Equal("Updated performance", updateBody.RootElement.GetProperty("data").GetProperty("title").GetString());
+        Assert.Empty(_factory.EmailSender.EventRescheduledEmails);
+
+        DateTimeOffset rescheduledStartAt = startAt.AddDays(1);
+        DateTimeOffset rescheduledEndAt = endAt.AddDays(1).AddHours(1);
+        using HttpResponseMessage rescheduleResponse = await SendAsAdminAsync(
+            HttpMethod.Patch,
+            $"/api/admin/events/{eventId:D}",
+            new { startAt = rescheduledStartAt, endAt = rescheduledEndAt });
+        Assert.Equal(HttpStatusCode.OK, rescheduleResponse.StatusCode);
+        EventRescheduledEmailRequest rescheduledEmail =
+            Assert.Single(_factory.EmailSender.EventRescheduledEmails);
+        Assert.Equal("event-user@example.com", rescheduledEmail.Email);
+        Assert.Equal("Event User", rescheduledEmail.Name);
+        Assert.Equal("Updated performance", rescheduledEmail.EventTitle);
+        Assert.Equal(startAt.ToOffset(TimeSpan.FromHours(3)), rescheduledEmail.PreviousStartAt);
+        Assert.Equal(rescheduledStartAt.ToOffset(TimeSpan.FromHours(3)), rescheduledEmail.NewStartAt);
+        Assert.Equal(5, rescheduledEmail.AvailableSeats);
 
         using HttpResponseMessage cancelResponse = await SendAsAdminAsync(
             HttpMethod.Post,
@@ -282,8 +299,8 @@ public sealed class EventManagementApiTests : IClassFixture<UserManagementApiFac
         Assert.Equal("event-user@example.com", cancellationEmail.Email);
         Assert.Equal("Updated performance", cancellationEmail.EventTitle);
         Assert.Equal("First performance", cancellationEmail.EventDescription);
-        Assert.Equal(startAt.ToOffset(TimeSpan.FromHours(3)), cancellationEmail.StartAt);
-        Assert.Equal(endAt.AddHours(1).ToOffset(TimeSpan.FromHours(3)), cancellationEmail.EndAt);
+        Assert.Equal(rescheduledStartAt.ToOffset(TimeSpan.FromHours(3)), cancellationEmail.StartAt);
+        Assert.Equal(rescheduledEndAt.ToOffset(TimeSpan.FromHours(3)), cancellationEmail.EndAt);
         Assert.Equal(5, cancellationEmail.AvailableSeats);
         Assert.Equal(HttpStatusCode.NotFound, hiddenCancelled.StatusCode);
     }
@@ -818,6 +835,12 @@ public sealed class EventManagementApiTests : IClassFixture<UserManagementApiFac
             HttpMethod.Put,
             $"/api/admin/events/{eventId:D}/quotas/{secondUserId:D}",
             new { availableSeats = 8 });
+        Assert.Equal(2, _factory.EmailSender.EventQuotaEmails.Count);
+        EventQuotaEmailRequest newlyAddedQuotaEmail =
+            Assert.Single(_factory.EmailSender.EventQuotaEmails,
+                email => string.Equals(email.Email, "event-user@example.com", StringComparison.Ordinal));
+        Assert.Equal("event-user@example.com", newlyAddedQuotaEmail.Email);
+        Assert.Equal(4, newlyAddedQuotaEmail.AvailableSeats);
         using HttpResponseMessage adminQuotasResponse = await SendAsAdminAsync(
             HttpMethod.Get,
             $"/api/admin/events/{eventId:D}/quotas");
@@ -861,6 +884,10 @@ public sealed class EventManagementApiTests : IClassFixture<UserManagementApiFac
         Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
         Assert.Equal(5, userDetailBody.RootElement.GetProperty("data")
             .GetProperty("myQuota").GetProperty("remainingSeats").GetInt32());
+        EventQuotaChangedEmailRequest changedQuotaEmail =
+            Assert.Single(_factory.EmailSender.EventQuotaChangedEmails);
+        Assert.Equal("event-user@example.com", changedQuotaEmail.Email);
+        Assert.Equal(5, changedQuotaEmail.AvailableSeats);
 
         using HttpResponseMessage invalidQuotaResponse = await SendAsAdminAsync(
             HttpMethod.Put,
@@ -874,6 +901,7 @@ public sealed class EventManagementApiTests : IClassFixture<UserManagementApiFac
         using HttpResponseMessage removedUserEvent = await SendAsUserAsync(HttpMethod.Get, $"/api/events/{eventId:D}");
         Assert.Equal(HttpStatusCode.OK, deleteResponse.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, removedUserEvent.StatusCode);
+        Assert.Single(_factory.EmailSender.EventAccessRemovedEmails);
 
         await using KapeldinerServiceDbContext cleanupContext = await _factory.CreateDbContextAsync();
         EventItem eventToDelete = await cleanupContext.EventItems.SingleAsync(item => item.Id == new EventItemId(eventId));
