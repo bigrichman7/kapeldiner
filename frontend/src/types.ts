@@ -142,6 +142,19 @@ export interface AdminStatistics {
   }>;
 }
 
+export interface QuotaTemplateItem {
+  userId: string;
+  name: string | null;
+  login: string | null;
+  availableSeats: number;
+}
+
+export interface QuotaTemplate {
+  templateId: string;
+  name: string;
+  items: QuotaTemplateItem[];
+}
+
 export interface Envelope<T> {
   success: boolean;
   data: T | null;

@@ -11,17 +11,18 @@ namespace KapeldinerService.Tests.Api;
 
 public sealed class TestControllerTests : IClassFixture<TestControllerApiFactory>
 {
-    private readonly HttpClient _client;
+    private readonly TestControllerApiFactory _factory;
 
     public TestControllerTests(TestControllerApiFactory factory)
     {
-        _client = factory.CreateClient();
+        _factory = factory;
     }
 
     [Fact]
     public async Task GetTestEndpointReturnsWorkingMessage()
     {
-        HttpResponseMessage response = await _client.GetAsync(new Uri("/api/test", UriKind.Relative));
+        using HttpClient client = _factory.CreateClient();
+        HttpResponseMessage response = await client.GetAsync(new Uri("/api/test", UriKind.Relative));
         var body = await response.Content.ReadFromJsonAsync<TestResponse>();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

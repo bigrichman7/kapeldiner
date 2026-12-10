@@ -109,6 +109,8 @@ export function EventFormPage() {
   const [endAt, setEndAt] = useState('');
   const [enableAdditionalRow12A, setEnableAdditionalRow12A] = useState(false);
   const [quotas, setQuotas] = useState<Array<{ userId: string; availableSeats: string }>>([]);
+  const [quotaTemplates, setQuotaTemplates] = useState<Array<{ templateId: string; name: string; items: Array<{ userId: string; availableSeats: number }> }>>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [loading, setLoading] = useState(isEdit);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -118,8 +120,14 @@ export function EventFormPage() {
     const load = async () => {
       try {
         if (!eventId) {
-          const userList = await api<UserProfile[]>('/api/admin/users');
-          if (active) setUsers(userList.filter((user) => user.role === 'User'));
+          const [userList, templateList] = await Promise.all([
+            api<UserProfile[]>('/api/admin/users'),
+            api<Array<{ templateId: string; name: string; items: Array<{ userId: string; availableSeats: number }> }>>('/api/admin/quota-templates'),
+          ]);
+          if (active) {
+            setUsers(userList.filter((user) => user.role === 'User'));
+            setQuotaTemplates(templateList);
+          }
         }
         if (eventId) {
           const item = await api<EventItem>(`/api/admin/events/${eventId}`);
@@ -180,6 +188,21 @@ export function EventFormPage() {
   const eventStart = eventId && startAt ? Date.parse(eventInputToIso(startAt)) : 0;
   const started = eventId !== undefined && eventStart <= Date.now();
 
+  function applyQuotaTemplate() {
+    const template = quotaTemplates.find((item) => item.templateId === selectedTemplateId);
+    if (!template) return;
+    const quotaByUser = new Map(quotas.map((quota) => [quota.userId, quota]));
+    for (const item of template.items) {
+      quotaByUser.set(item.userId, {
+        userId: item.userId,
+        availableSeats: String(item.availableSeats),
+      });
+    }
+    setQuotas([...quotaByUser.entries()]
+      .filter(([userId]) => Boolean(userId))
+      .map(([userId, quota]) => ({ userId, availableSeats: quota.availableSeats })));
+  }
+
   return (
     <PageFrame title={isEdit ? 'Редактирование мероприятия' : 'Новое мероприятие'} description="Время указывается по Москве (UTC+3).">
       <div className="form-card">
@@ -196,6 +219,12 @@ export function EventFormPage() {
           {!isEdit && (
             <section className="initial-quotas">
               <div className="section-heading"><div><h2>Квоты участников</h2><p className="muted">Укажите пользователям места, доступные для бронирования.</p></div><Button variant="secondary" type="button" onClick={() => setQuotas([...quotas, { userId: '', availableSeats: '1' }])}>Добавить участника</Button></div>
+              {quotaTemplates.length > 0 && (
+                <div className="template-selector">
+                  <label className="field"><span>Шаблон квот</span><select value={selectedTemplateId} onChange={(event) => setSelectedTemplateId(event.target.value)}><option value="">Выберите шаблон</option>{quotaTemplates.map((template) => <option key={template.templateId} value={template.templateId}>{template.name}</option>)}</select></label>
+                  <Button type="button" variant="secondary" disabled={!selectedTemplateId} onClick={applyQuotaTemplate}>Применить шаблон</Button>
+                </div>
+              )}
               {quotas.map((quota, index) => (
                 <div className="quota-editor" key={`${index}-${quota.userId}`}>
                   <label className="field"><span className="sr-only">Пользователь</span><select required value={quota.userId} onChange={(event) => setQuotas(quotas.map((item, i) => i === index ? { ...item, userId: event.target.value } : item))}><option value="">Выберите пользователя</option>{users.filter((user) => !selectedUsers.has(user.id) || user.id === quota.userId).map((user) => <option key={user.id} value={user.id}>{user.name} · {user.login}</option>)}</select></label>

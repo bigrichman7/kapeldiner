@@ -132,6 +132,49 @@ namespace KapeldinerService.Infrastructure.Postgres.Migrations
                         });
                 });
 
+            modelBuilder.Entity("KapeldinerService.Domain.Events.QuotaTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quota_template");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_quota_template_name");
+
+                    b.ToTable("quota_template", (string)null);
+                });
+
+            modelBuilder.Entity("KapeldinerService.Domain.Events.QuotaTemplateItem", b =>
+                {
+                    b.Property<Guid>("TemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("template_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("AvailableSeats")
+                        .HasColumnType("integer")
+                        .HasColumnName("available_seats");
+
+                    b.HasKey("TemplateId", "UserId")
+                        .HasName("pk_quota_template_item");
+
+                    b.ToTable("quota_template_item", (string)null);
+                });
+
             modelBuilder.Entity("KapeldinerService.Domain.Reservations.Reservation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -182,6 +225,13 @@ namespace KapeldinerService.Infrastructure.Postgres.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("reserved_at");
 
+                    b.Property<string>("SeatKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("seat_key")
+                        .HasComputedColumnSql("row_label || '-' || seat_number", true);
+
                     b.Property<string>("VerificationToken")
                         .IsRequired()
                         .HasMaxLength(43)
@@ -191,13 +241,6 @@ namespace KapeldinerService.Infrastructure.Postgres.Migrations
                     b.Property<DateTime?>("VerifiedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("verified_at_utc");
-
-                    b.Property<string>("SeatKey")
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("text")
-                        .HasColumnName("seat_key")
-                        .HasComputedColumnSql("row_label || '-' || seat_number", true);
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Seat", "KapeldinerService.Domain.Reservations.ReservationSeat.Seat#Seat", b1 =>
                         {
@@ -222,15 +265,15 @@ namespace KapeldinerService.Infrastructure.Postgres.Migrations
                     b.HasKey("Id")
                         .HasName("pk_reservation_seats");
 
+                    b.HasIndex("VerificationToken")
+                        .IsUnique()
+                        .HasDatabaseName("ux_reservation_seat_verification_token");
+
                     b.HasIndex("EventItemId", "SeatKey")
                         .IsUnique()
                         .HasDatabaseName("ux_reservation_seat_event_seat");
 
                     b.HasIndex("ReservationId", "EventItemId");
-
-                    b.HasIndex("VerificationToken")
-                        .IsUnique()
-                        .HasDatabaseName("ux_reservation_seat_verification_token");
 
                     b.ToTable("reservation_seats", null, t =>
                         {
@@ -357,6 +400,17 @@ namespace KapeldinerService.Infrastructure.Postgres.Migrations
                     b.Navigation("EventItem");
                 });
 
+            modelBuilder.Entity("KapeldinerService.Domain.Events.QuotaTemplateItem", b =>
+                {
+                    b.HasOne("KapeldinerService.Domain.Events.QuotaTemplate", "Template")
+                        .WithMany("Items")
+                        .HasForeignKey("TemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Template");
+                });
+
             modelBuilder.Entity("KapeldinerService.Domain.Reservations.Reservation", b =>
                 {
                     b.HasOne("KapeldinerService.Domain.Events.EventItem", "EventItem")
@@ -400,6 +454,11 @@ namespace KapeldinerService.Infrastructure.Postgres.Migrations
             modelBuilder.Entity("KapeldinerService.Domain.Events.EventQuota", b =>
                 {
                     b.Navigation("Reservation");
+                });
+
+            modelBuilder.Entity("KapeldinerService.Domain.Events.QuotaTemplate", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("KapeldinerService.Domain.Reservations.Reservation", b =>
