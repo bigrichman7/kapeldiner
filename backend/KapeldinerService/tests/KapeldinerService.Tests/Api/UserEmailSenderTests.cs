@@ -54,6 +54,67 @@ public sealed class UserEmailSenderTests
     }
 
     [Fact]
+    public void EventRescheduledEmailHighlightsChangedDetailsQuotaAndTicketWarning()
+    {
+        UserEmailTemplate template = UserEmailTemplates.EventRescheduled(
+            "Иван Иванов",
+            "Вечер музыки",
+            new DateTimeOffset(2026, 12, 10, 18, 30, 0, TimeSpan.FromHours(3)),
+            new DateTimeOffset(2026, 12, 12, 19, 0, 0, TimeSpan.FromHours(3)),
+            4);
+
+        Assert.Equal("Перенос мероприятия «Вечер музыки»", template.Subject);
+        Assert.Contains(
+            "перенесено с 10 декабря 2026 в 18:30 на 12 декабря 2026 в 19:00",
+            template.Body,
+            StringComparison.Ordinal);
+        Assert.Contains("Для Вас было выделено 4 квот.", template.Body, StringComparison.Ordinal);
+        Assert.Contains(
+            "<strong>«Вечер музыки»</strong> перенесено с "
+                + "<strong>10 декабря 2026 в 18:30</strong> на <strong>12 декабря 2026 в 19:00</strong>",
+            template.HtmlBody,
+            StringComparison.Ordinal);
+        Assert.Contains("<strong>4 квот</strong>", template.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("<strong>вам необходимо сделать это снова</strong>", template.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("<strong>недействительны</strong>", template.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("Тел. +7 (812) 573-25-26", template.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EventQuotaChangedEmailHighlightsEventDateAndNewQuota()
+    {
+        UserEmailTemplate template = UserEmailTemplates.EventQuotaChanged(
+            "Иван Иванов",
+            "Вечер музыки",
+            new DateTimeOffset(2026, 12, 10, 18, 30, 0, TimeSpan.FromHours(3)),
+            6);
+
+        Assert.Contains(
+            "мероприятие «Вечер музыки», которое состоится 10 декабря 2026 в 18:30",
+            template.Body,
+            StringComparison.Ordinal);
+        Assert.Contains("Сейчас для Вас доступно 6 квот.", template.Body, StringComparison.Ordinal);
+        Assert.Contains("<strong>«Вечер музыки»</strong>", template.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("<strong>10 декабря 2026 в 18:30</strong>", template.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("<strong>6 квот</strong>", template.HtmlBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EventAccessRemovedEmailHighlightsNotAllowedTitleAndDate()
+    {
+        UserEmailTemplate template = UserEmailTemplates.EventAccessRemoved(
+            "Иван Иванов",
+            "Вечер музыки",
+            new DateTimeOffset(2026, 12, 10, 18, 30, 0, TimeSpan.FromHours(3)));
+
+        Assert.Contains("вы не сможете посетить мероприятие «Вечер музыки»", template.Body, StringComparison.Ordinal);
+        Assert.Contains("10 декабря 2026 в 18:30", template.Body, StringComparison.Ordinal);
+        Assert.Contains("<strong>Уведомляем, что вы не сможете посетить мероприятие</strong>", template.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("<strong>«Вечер музыки»</strong>", template.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("<strong>10 декабря 2026 в 18:30</strong>", template.HtmlBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EventQuotaEmailBoldlyHighlightsEventAndSeatCountAndUsesRequestedSubject()
     {
         UserEmailTemplate template = UserEmailTemplates.EventQuota(

@@ -256,6 +256,9 @@ public sealed class EventsController(
         }
 
         DateTime nowUtc = timeProvider.GetUtcNow().UtcDateTime;
+        bool notifyRescheduledUsers = eventItem.Status == StatusEvent.Published
+            && eventItem.StardAt != startAt;
+        DateTime previousStartAt = eventItem.StardAt;
         var result = eventItem.Update(title, description, startAt, endAt, nowUtc, request.EnableAdditionalRow12A);
         if (result.IsFailure)
         {
@@ -263,6 +266,15 @@ public sealed class EventsController(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (notifyRescheduledUsers)
+        {
+            await SendRescheduledNotificationsAsync(
+                eventItem,
+                previousStartAt,
+                eventItem.StardAt,
+                cancellationToken);
+        }
+
         return Ok(ApiResponse.Ok(ToResponse(eventItem, nowUtc, includeQuotas: false)));
     }
 
@@ -432,6 +444,58 @@ public sealed class EventsController(
         }
 
         return new EventNotificationSummary(quotas.Length, sentCount, failures.Count, failures);
+    }
+
+    private async Task SendRescheduledNotificationsAsync(
+        EventItem eventItem,
+        DateTime previousStartAt,
+        DateTime newStartAt,
+        CancellationToken cancellationToken)
+    {
+        EventQuota[] quotas;
+        Dictionary<Guid, AuthUser> users;
+        await using (KapeldinerServiceDbContext dbContext =
+                     await contextFactory.CreateDbContextAsync(cancellationToken))
+        {
+            quotas = await dbContext.EventQuotas
+                .AsNoTracking()
+                .Where(quota => quota.EventItemId == eventItem.Id && quota.AvailableSeats > 0)
+                .ToArrayAsync(cancellationToken);
+            users = await dbContext.AuthUsers
+                .Where(user => user.Role == AuthRoles.User && quotas.Select(quota => quota.UserId).Contains(user.Id))
+                .ToDictionaryAsync(user => user.Id, cancellationToken);
+        }
+
+        foreach (EventQuota quota in quotas)
+        {
+            if (!users.TryGetValue(quota.UserId, out AuthUser? user))
+            {
+                LogNotificationFailure(logger, eventItem.Id.Value, quota.UserId, "USER_NOT_FOUND", null);
+                continue;
+            }
+
+            if (!MailAddress.TryCreate(user.Email, out _))
+            {
+                LogNotificationFailure(logger, eventItem.Id.Value, user.Id, "EMAIL_INVALID", null);
+                continue;
+            }
+
+            EmailSendResult sendResult = await emailSender.SendEventRescheduledAsync(
+                user.Email,
+                user.Name,
+                eventItem.Title!,
+                AsMoscowOffset(previousStartAt),
+                AsMoscowOffset(newStartAt),
+                quota.AvailableSeats,
+                cancellationToken);
+            if (sendResult != EmailSendResult.Sent)
+            {
+                string errorCode = sendResult == EmailSendResult.NotConfigured
+                    ? "EMAIL_NOT_CONFIGURED"
+                    : "EMAIL_DELIVERY_FAILED";
+                LogNotificationFailure(logger, eventItem.Id.Value, user.Id, errorCode, null);
+            }
+        }
     }
 
     [HttpGet("events")]

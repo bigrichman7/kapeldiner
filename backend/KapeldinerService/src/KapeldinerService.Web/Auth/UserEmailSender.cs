@@ -28,6 +28,30 @@ public interface IUserEmailSender
         int availableSeats,
         CancellationToken cancellationToken);
 
+    Task<EmailSendResult> SendEventRescheduledAsync(
+        string email,
+        string name,
+        string eventTitle,
+        DateTimeOffset previousStartAt,
+        DateTimeOffset newStartAt,
+        int availableSeats,
+        CancellationToken cancellationToken);
+
+    Task<EmailSendResult> SendEventQuotaChangedAsync(
+        string email,
+        string name,
+        string eventTitle,
+        DateTimeOffset startAt,
+        int availableSeats,
+        CancellationToken cancellationToken);
+
+    Task<EmailSendResult> SendEventAccessRemovedAsync(
+        string email,
+        string name,
+        string eventTitle,
+        DateTimeOffset startAt,
+        CancellationToken cancellationToken);
+
     Task<EmailSendResult> SendEventCancelledAsync(
         string email,
         string name,
@@ -93,6 +117,51 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
             startAt,
             availableSeats,
             configuration["PublicBaseUrl"]);
+        return SendAsync(email, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
+    }
+
+    public Task<EmailSendResult> SendEventRescheduledAsync(
+        string email,
+        string name,
+        string eventTitle,
+        DateTimeOffset previousStartAt,
+        DateTimeOffset newStartAt,
+        int availableSeats,
+        CancellationToken cancellationToken)
+    {
+        UserEmailTemplate template = UserEmailTemplates.EventRescheduled(
+            name,
+            eventTitle,
+            previousStartAt,
+            newStartAt,
+            availableSeats);
+        return SendAsync(email, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
+    }
+
+    public Task<EmailSendResult> SendEventQuotaChangedAsync(
+        string email,
+        string name,
+        string eventTitle,
+        DateTimeOffset startAt,
+        int availableSeats,
+        CancellationToken cancellationToken)
+    {
+        UserEmailTemplate template = UserEmailTemplates.EventQuotaChanged(
+            name,
+            eventTitle,
+            startAt,
+            availableSeats);
+        return SendAsync(email, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
+    }
+
+    public Task<EmailSendResult> SendEventAccessRemovedAsync(
+        string email,
+        string name,
+        string eventTitle,
+        DateTimeOffset startAt,
+        CancellationToken cancellationToken)
+    {
+        UserEmailTemplate template = UserEmailTemplates.EventAccessRemoved(name, eventTitle, startAt);
         return SendAsync(email, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
     }
 

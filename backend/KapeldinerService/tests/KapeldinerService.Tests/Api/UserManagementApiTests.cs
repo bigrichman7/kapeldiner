@@ -502,12 +502,60 @@ public sealed class TestUserEmailSender : IUserEmailSender
     public ICollection<EventCancellationEmailRequest> EventCancellationEmails { get; } =
         new System.Collections.ObjectModel.Collection<EventCancellationEmailRequest>();
 
+    public ICollection<EventRescheduledEmailRequest> EventRescheduledEmails { get; } =
+        new System.Collections.ObjectModel.Collection<EventRescheduledEmailRequest>();
+
+    public ICollection<EventQuotaChangedEmailRequest> EventQuotaChangedEmails { get; } =
+        new System.Collections.ObjectModel.Collection<EventQuotaChangedEmailRequest>();
+
+    public ICollection<EventAccessRemovedEmailRequest> EventAccessRemovedEmails { get; } =
+        new System.Collections.ObjectModel.Collection<EventAccessRemovedEmailRequest>();
+
     public ICollection<TicketEmailRequest> TicketEmails { get; } =
         new System.Collections.ObjectModel.Collection<TicketEmailRequest>();
 
     public void ClearEventQuotaEmails() => EventQuotaEmails.Clear();
 
     public void ClearEventCancellationEmails() => EventCancellationEmails.Clear();
+
+    public Task<EmailSendResult> SendEventRescheduledAsync(
+        string email,
+        string name,
+        string eventTitle,
+        DateTimeOffset previousStartAt,
+        DateTimeOffset newStartAt,
+        int availableSeats,
+        CancellationToken cancellationToken)
+    {
+        EventRescheduledEmails.Add(new EventRescheduledEmailRequest(
+            email, name, eventTitle, previousStartAt, newStartAt, availableSeats));
+        return Task.FromResult(EventQuotaResult);
+    }
+
+    public Task<EmailSendResult> SendEventQuotaChangedAsync(
+        string email,
+        string name,
+        string eventTitle,
+        DateTimeOffset startAt,
+        int availableSeats,
+        CancellationToken cancellationToken)
+    {
+        EventQuotaChangedEmails.Add(new EventQuotaChangedEmailRequest(
+            email, name, eventTitle, startAt, availableSeats));
+        return Task.FromResult(EventQuotaResult);
+    }
+
+    public Task<EmailSendResult> SendEventAccessRemovedAsync(
+        string email,
+        string name,
+        string eventTitle,
+        DateTimeOffset startAt,
+        CancellationToken cancellationToken)
+    {
+        EventAccessRemovedEmails.Add(new EventAccessRemovedEmailRequest(
+            email, name, eventTitle, startAt));
+        return Task.FromResult(EventQuotaResult);
+    }
 
     public Task<EmailSendResult> SendCredentialsAsync(
         string email,
@@ -586,6 +634,27 @@ public sealed record EventCancellationEmailRequest(
     DateTimeOffset StartAt,
     DateTimeOffset EndAt,
     int AvailableSeats);
+
+public sealed record EventRescheduledEmailRequest(
+    string Email,
+    string Name,
+    string EventTitle,
+    DateTimeOffset PreviousStartAt,
+    DateTimeOffset NewStartAt,
+    int AvailableSeats);
+
+public sealed record EventQuotaChangedEmailRequest(
+    string Email,
+    string Name,
+    string EventTitle,
+    DateTimeOffset StartAt,
+    int AvailableSeats);
+
+public sealed record EventAccessRemovedEmailRequest(
+    string Email,
+    string Name,
+    string EventTitle,
+    DateTimeOffset StartAt);
 
 public sealed record TicketEmailRequest(string Email, string Name, string EventTitle, IReadOnlyList<byte> Pdf);
 

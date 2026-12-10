@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Mail;
 using KapeldinerService.Domain.Events;
 using KapeldinerService.Domain.Reservations;
 using KapeldinerService.Infrastructure.Postgres;
@@ -18,7 +19,8 @@ namespace KapeldinerService.Web.Controllers;
 public sealed class EventQuotasController(
     IDbContextFactory<KapeldinerServiceDbContext> contextFactory,
     EventCompletionService completionService,
-    TimeProvider timeProvider) : ControllerBase
+    TimeProvider timeProvider,
+    IUserEmailSender emailSender) : ControllerBase
 {
     private const int MaximumQuotaSeats = 643;
 
@@ -113,6 +115,8 @@ public sealed class EventQuotasController(
                 item => item.EventItemId == new EventItemId(eventId) && item.UserId == userId,
                 cancellationToken);
 
+        int? previousAvailableSeats = quota?.AvailableSeats;
+        bool quotaWasCreated = quota is null;
         if (quota is null)
         {
             if (cancelSeatIds.Length > 0)
@@ -211,7 +215,43 @@ public sealed class EventQuotasController(
         }
 
         AuthUser user = await dbContext.AuthUsers.SingleAsync(account => account.Id == userId, cancellationToken);
-        return Ok(ApiResponse.Ok(ToResponse(quota, user)));
+        if (eventItem!.Status == StatusEvent.Published
+            && MailAddress.TryCreate(user.Email, out _))
+        {
+            if (quotaWasCreated && availableSeats > 0)
+            {
+                await emailSender.SendEventQuotaAsync(
+                    user.Email,
+                    user.Name,
+                    eventItem.Title!,
+                    AsMoscowOffset(eventItem.StardAt),
+                    availableSeats,
+                    cancellationToken);
+            }
+            else if (previousAvailableSeats != availableSeats)
+            {
+                if (availableSeats > 0)
+                {
+                    await emailSender.SendEventQuotaChangedAsync(
+                        user.Email,
+                        user.Name,
+                        eventItem.Title!,
+                        AsMoscowOffset(eventItem.StardAt),
+                        availableSeats,
+                        cancellationToken);
+                }
+                else
+                {
+                    await emailSender.SendEventAccessRemovedAsync(
+                        user.Email,
+                        user.Name,
+                        eventItem.Title!,
+                        AsMoscowOffset(eventItem.StardAt),
+                        cancellationToken);
+                }
+            }
+        }
+        return Ok(ApiResponse.Ok(ToResponse(quota!, user)));
     }
 
     [HttpDelete("{userId:guid}")]
@@ -250,8 +290,29 @@ public sealed class EventQuotasController(
         dbContext.EventQuotas.Remove(quota);
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        if (eventItem!.Status == StatusEvent.Published)
+        {
+            AuthUser? user = await dbContext.AuthUsers
+                .SingleOrDefaultAsync(account => account.Id == userId, cancellationToken);
+            if (user is not null && MailAddress.TryCreate(user.Email, out _))
+            {
+                await emailSender.SendEventAccessRemovedAsync(
+                    user.Email,
+                    user.Name,
+                    eventItem.Title!,
+                    AsMoscowOffset(eventItem.StardAt),
+                    cancellationToken);
+            }
+        }
         return Ok(ApiResponse.Ok(new { deleted = true }));
     }
+
+    private static readonly TimeZoneInfo EventTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Moscow");
+
+    private static DateTimeOffset AsMoscowOffset(DateTime utcDateTime) =>
+        TimeZoneInfo.ConvertTime(
+            new DateTimeOffset(DateTime.SpecifyKind(utcDateTime, DateTimeKind.Utc)),
+            EventTimeZone);
 
     private IActionResult? ValidateEditableEvent(EventItem? eventItem)
     {
