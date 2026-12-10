@@ -26,6 +26,8 @@ public class KapeldinerServiceDbContext : DbContext
 
     public DbSet<QuotaTemplateItem> QuotaTemplateItems => Set<QuotaTemplateItem>();
 
+    public DbSet<EmailDeliveryLog> EmailDeliveryLogs => Set<EmailDeliveryLog>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(KapeldinerServiceDbContext).Assembly);

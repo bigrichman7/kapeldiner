@@ -1,4 +1,5 @@
 using System.Net;
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using KapeldinerService.Domain.Events;
@@ -1206,6 +1207,47 @@ public sealed class EventManagementApiTests : IClassFixture<UserManagementApiFac
         AuthUser departmentUser = await cleanupContext.AuthUsers.SingleAsync(user => user.Id == departmentId);
         cleanupContext.AuthUsers.Remove(departmentUser);
         await cleanupContext.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task AdministratorCanFilterEmailDeliveryLogByDay()
+    {
+        await PrepareDatabaseAsync();
+        await using (KapeldinerServiceDbContext dbContext = await _factory.CreateDbContextAsync())
+        {
+            dbContext.EmailDeliveryLogs.Add(new EmailDeliveryLog(
+                "Event User",
+                "event-user@example.com",
+                "Доступ к сервису",
+                true,
+                DateTime.UtcNow,
+                null));
+            dbContext.EmailDeliveryLogs.Add(new EmailDeliveryLog(
+                "Event User",
+                "event-user@example.com",
+                "Перенос мероприятия",
+                false,
+                DateTime.UtcNow,
+                "SMTP delivery failed"));
+            await dbContext.SaveChangesAsync();
+        }
+
+        TimeZoneInfo moscow = TimeZoneInfo.FindSystemTimeZoneById("Europe/Moscow");
+        string date = TimeZoneInfo.ConvertTime(
+            new DateTimeOffset(DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Utc)),
+            moscow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        using HttpResponseMessage response = await SendAsAdminAsync(
+            HttpMethod.Get,
+            $"/api/admin/email-delivery-log?date={date}");
+        using JsonDocument body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        JsonElement entries = body.RootElement.GetProperty("data");
+        Assert.Equal(2, entries.GetArrayLength());
+        Assert.Contains(entries.EnumerateArray(),
+            entry => entry.GetProperty("succeeded").GetBoolean());
+        Assert.Contains(entries.EnumerateArray(),
+            entry => !entry.GetProperty("succeeded").GetBoolean());
     }
 
     [Fact]
