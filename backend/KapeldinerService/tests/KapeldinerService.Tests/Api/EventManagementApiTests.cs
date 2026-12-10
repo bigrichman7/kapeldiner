@@ -1208,6 +1208,43 @@ public sealed class EventManagementApiTests : IClassFixture<UserManagementApiFac
         await cleanupContext.SaveChangesAsync();
     }
 
+    [Fact]
+    public async Task AdministratorCanCreateUpdateAndDeleteQuotaTemplates()
+    {
+        await PrepareDatabaseAsync();
+        using HttpResponseMessage createResponse = await SendAsAdminAsync(
+            HttpMethod.Post,
+            "/api/admin/quota-templates",
+            new
+            {
+                name = $"Template {Guid.NewGuid():N}",
+                items = new[] { new { userId = ExistingUserId, availableSeats = 4 } }
+            });
+        using JsonDocument createBody = await JsonDocument.ParseAsync(await createResponse.Content.ReadAsStreamAsync());
+        Guid templateId = createBody.RootElement.GetProperty("data").GetProperty("templateId").GetGuid();
+
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        Assert.Equal(4, createBody.RootElement.GetProperty("data").GetProperty("items")[0].GetProperty("availableSeats").GetInt32());
+
+        using HttpResponseMessage updateResponse = await SendAsAdminAsync(
+            HttpMethod.Put,
+            $"/api/admin/quota-templates/{templateId:D}",
+            new
+            {
+                name = "Updated template",
+                items = new[] { new { userId = ExistingUserId, availableSeats = 7 } }
+            });
+        using JsonDocument updateBody = await JsonDocument.ParseAsync(await updateResponse.Content.ReadAsStreamAsync());
+        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+        Assert.Equal("Updated template", updateBody.RootElement.GetProperty("data").GetProperty("name").GetString());
+        Assert.Equal(7, updateBody.RootElement.GetProperty("data").GetProperty("items")[0].GetProperty("availableSeats").GetInt32());
+
+        using HttpResponseMessage deleteResponse = await SendAsAdminAsync(
+            HttpMethod.Delete,
+            $"/api/admin/quota-templates/{templateId:D}");
+        Assert.Equal(HttpStatusCode.OK, deleteResponse.StatusCode);
+    }
+
     private async Task PrepareDatabaseAsync()
     {
         _factory.EmailSender.EventQuotaResult = EmailSendResult.Sent;

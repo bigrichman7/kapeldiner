@@ -22,6 +22,10 @@ public class KapeldinerServiceDbContext : DbContext
 
     public DbSet<EventSeatDesignation> EventSeatDesignations => Set<EventSeatDesignation>();
 
+    public DbSet<QuotaTemplate> QuotaTemplates => Set<QuotaTemplate>();
+
+    public DbSet<QuotaTemplateItem> QuotaTemplateItems => Set<QuotaTemplateItem>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(KapeldinerServiceDbContext).Assembly);
