@@ -48,12 +48,14 @@ internal static class UserEmailTemplates
         string eventDate = startAt.ToString("dd MMMM yyyy 'в' HH:mm", CultureInfo.GetCultureInfo("ru-RU"));
         string subjectTitle = CleanSubject(eventTitle);
         string body = $"Здравствуйте, {name}!\n\n"
-            + $"К сожалению, мероприятие «{eventTitle}» должно было состояться {eventDate}, но было отменено.\n\n"
+            + $"Уведомляем, что мероприятие «{eventTitle}», которое должно было состояться {eventDate}, "
+            + "было отменено.\n\n"
             + Signature;
         string htmlBody = $"<p>Здравствуйте, {WebUtility.HtmlEncode(name)}!</p>"
-            + "<p>К сожалению, мероприятие "
-            + $"<strong>«{WebUtility.HtmlEncode(eventTitle)}»</strong> должно было состояться "
-            + $"{WebUtility.HtmlEncode(eventDate)}, но было отменено.</p>"
+            + "<p>Уведомляем, что мероприятие "
+            + $"<strong>«{WebUtility.HtmlEncode(eventTitle)}»,</strong> которое должно было состояться "
+            + $"<strong>{WebUtility.HtmlEncode(eventDate)}</strong>, было "
+            + "<strong>отменено</strong>.</p>"
             + HtmlSignature;
 
         return new UserEmailTemplate($"Мероприятие «{subjectTitle}» отменено", body, htmlBody);

@@ -39,7 +39,8 @@ public sealed class UserEmailSenderTests
 
         Assert.Equal("Мероприятие «Вечер музыки» отменено", template.Subject);
         Assert.Contains(
-            "Вечер музыки» должно было состояться 10 декабря 2026 в 18:30",
+            "Уведомляем, что мероприятие «Вечер музыки», которое должно было состояться "
+                + "10 декабря 2026 в 18:30, было отменено.",
             template.Body,
             StringComparison.Ordinal);
         Assert.DoesNotContain("закончиться", template.Body, StringComparison.OrdinalIgnoreCase);
@@ -47,7 +48,8 @@ public sealed class UserEmailSenderTests
         Assert.DoesNotContain("Описание:", template.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("квота", template.Body, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(
-            "<strong>«Вечер музыки»</strong> должно было состояться 10 декабря 2026 в 18:30",
+            "<strong>«Вечер музыки»,</strong> которое должно было состояться "
+                + "<strong>10 декабря 2026 в 18:30</strong>, было <strong>отменено</strong>",
             template.HtmlBody,
             StringComparison.Ordinal);
         Assert.Contains("Тел. +7 (812) 573-25-26", template.Body, StringComparison.Ordinal);
