@@ -758,17 +758,19 @@ public sealed class EventManagementApiTests : IClassFixture<UserManagementApiFac
             HttpMethod.Put,
             $"/api/admin/events/{runningEvent.Id.Value:D}/quotas/{ExistingUserId:D}/reservation",
             new { seatIds = OccupiedReservationSeat });
-        using HttpResponseMessage administratorCancellation = await SendAsAdminAsync(
-            HttpMethod.Delete,
-            $"/api/admin/events/{runningEvent.Id.Value:D}/quotas/{ExistingUserId:D}/reservation");
         using HttpResponseMessage quotaUpdate = await SendAsAdminAsync(
             HttpMethod.Put,
             $"/api/admin/events/{runningEvent.Id.Value:D}/quotas/{ExistingUserId:D}",
             new { availableSeats = 4 });
-        using HttpResponseMessage designationUpdate = await SendAsAdminAsync(
+        using HttpResponseMessage rowDesignationUpdate = await SendAsAdminAsync(
             HttpMethod.Put,
-            $"/api/admin/events/{runningEvent.Id.Value:D}/seats/1-1/designation",
-            new { designation = "vip" });
+            $"/api/admin/events/{runningEvent.Id.Value:D}/rows/1/designation",
+            new { designation = "organization" });
+        using JsonDocument rowDesignationBody =
+            await JsonDocument.ParseAsync(await rowDesignationUpdate.Content.ReadAsStreamAsync());
+        using HttpResponseMessage administratorCancellation = await SendAsAdminAsync(
+            HttpMethod.Delete,
+            $"/api/admin/events/{runningEvent.Id.Value:D}/quotas/{ExistingUserId:D}/reservation");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(body.RootElement.GetProperty("data").GetProperty("bookingOpen").GetBoolean());
@@ -777,15 +779,21 @@ public sealed class EventManagementApiTests : IClassFixture<UserManagementApiFac
         Assert.Equal(HttpStatusCode.OK, administratorBooking.StatusCode);
         Assert.Equal(HttpStatusCode.OK, administratorCancellation.StatusCode);
         Assert.Equal(HttpStatusCode.OK, quotaUpdate.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, designationUpdate.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, rowDesignationUpdate.StatusCode);
+        Assert.True(rowDesignationBody.RootElement.GetProperty("data").GetProperty("assignedCount").GetInt32() > 0);
+        Assert.Equal(1, rowDesignationBody.RootElement.GetProperty("data").GetProperty("skippedCount").GetInt32());
         await using KapeldinerServiceDbContext verificationContext = await _factory.CreateDbContextAsync();
         EventQuota savedQuota = await verificationContext.EventQuotas
             .SingleAsync(item => item.EventItemId == runningEvent.Id && item.UserId == ExistingUserId);
         Assert.Equal(4, savedQuota.AvailableSeats);
         Assert.Equal(0, savedQuota.UsedSeats);
-        Assert.Single(await verificationContext.EventSeatDesignations
+        EventSeatDesignation[] savedDesignations = await verificationContext.EventSeatDesignations
             .Where(item => item.EventItemId == runningEvent.Id)
-            .ToArrayAsync());
+            .ToArrayAsync();
+        Assert.Contains(savedDesignations,
+            item => string.Equals(item.RowLabel, "1", StringComparison.Ordinal) && item.SeatNumber == 2);
+        Assert.DoesNotContain(savedDesignations,
+            item => string.Equals(item.RowLabel, "1", StringComparison.Ordinal) && item.SeatNumber == 1);
     }
 
     [Fact]
