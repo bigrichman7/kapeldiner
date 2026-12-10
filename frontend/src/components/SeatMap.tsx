@@ -12,6 +12,7 @@ export function SeatMap({
   enableAdditionalRow12A = false,
   selectedUserId,
   onDesignation,
+  onRowDesignation,
 }: {
   data: UserSeat[] | AdminSeat[];
   selected: Set<string>;
@@ -21,6 +22,7 @@ export function SeatMap({
   enableAdditionalRow12A?: boolean;
   selectedUserId?: string;
   onDesignation?: (seatId: string, designation: 'vip' | 'organization' | 'none') => void;
+  onRowDesignation?: (rowLabel: string) => void;
 }) {
   const stateBySeat = new Map(data.map((seat) => [seat.seatId, seat]));
   const seats = (hall.seats as Seat[]).filter((seat) =>
@@ -39,7 +41,19 @@ export function SeatMap({
       <div className="seat-map" role="group" aria-label="Схема мест в зале">
         {[...rows].map(([rowLabel, rowSeats]) => (
           <div className="seat-row" key={rowLabel}>
-            <span className="row-label">{rowLabel}</span>
+            {onRowDesignation ? (
+              <button
+                type="button"
+                className="row-label row-label-button"
+                aria-label={`Назначить категорию всему ряду ${rowLabel}`}
+                title={`Назначить категорию всему ряду ${rowLabel}`}
+                onClick={() => onRowDesignation(rowLabel)}
+              >
+                {rowLabel}
+              </button>
+            ) : (
+              <span className="row-label">{rowLabel}</span>
+            )}
             <div className="seat-row-grid">
               {rowSeats.map((catalogueSeat) => {
                 const seat = stateBySeat.get(catalogueSeat.seatId);

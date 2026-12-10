@@ -418,6 +418,23 @@ export function EventDetailPage({ mode }: { mode: Mode }) {
     }
   }
 
+  async function changeRowDesignation(rowLabel: string) {
+    if (!canAdminManage) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/admin/events/${eventId}/rows/${encodeURIComponent(rowLabel)}/designation`, {
+        method: 'PUT',
+        body: JSON.stringify({ designation }),
+      });
+      await load();
+    } catch (reason) {
+      setError(reason);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function changeStatus(action: 'publish' | 'cancel') {
     if (action === 'cancel' && !window.confirm('Отменить это мероприятие?')) return;
     setBusy(true);
@@ -611,6 +628,7 @@ export function EventDetailPage({ mode }: { mode: Mode }) {
             enableAdditionalRow12A={event.enableAdditionalRow12A}
             onToggle={toggleSeat}
             onDesignation={seatMode === 'designation' ? (seatId) => void changeDesignation(seatId, designation) : undefined}
+            onRowDesignation={seatMode === 'designation' ? (rowLabel) => void changeRowDesignation(rowLabel) : undefined}
           />
           <section className="booking-roster" aria-label="Бронирования участников">
             <h3>Занятые места</h3>
@@ -634,7 +652,7 @@ export function EventDetailPage({ mode }: { mode: Mode }) {
             </div>
             {!canAdminBook && <p className="helper-text">Бронирование доступно для опубликованного мероприятия до его завершения.</p>}
           </>}
-          {seatMode === 'designation' && <p className="helper-text">Нажмите на свободное место, чтобы назначить выбранную категорию. Бронирование защищено от изменений.</p>}
+          {seatMode === 'designation' && <p className="helper-text">Нажмите на номер ряда для назначения категории всему ряду или на свободное место для назначения отдельного места. Бронирование защищено от изменений.</p>}
         </section>
       )}
       {admin && tab === 'quotas' && (

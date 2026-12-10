@@ -401,6 +401,115 @@ public sealed class ReservationsController(
         return Ok(ApiResponse.Ok(new { seatId, designation = request.Designation is "none" ? null : request.Designation }));
     }
 
+    [HttpPut("admin/events/{eventId:guid}/rows/{rowLabel}/designation")]
+    [Authorize(Policy = "AdministratorOnly")]
+    public async Task<IActionResult> SetRowDesignation(
+        Guid eventId,
+        string rowLabel,
+        [FromBody] SetSeatDesignationRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.Designation is not (null or "none" or "vip" or "organization"))
+        {
+            return ValidationFailure(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["designation"] = ["Допустимые значения: vip, organization или none."]
+            });
+        }
+
+        await completionService.CompleteEndedEventsAsync(cancellationToken);
+        await using KapeldinerServiceDbContext dbContext =
+            await contextFactory.CreateDbContextAsync(cancellationToken);
+        await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction =
+            await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
+        EventItem? eventItem = await dbContext.EventItems
+            .SingleOrDefaultAsync(item => item.Id == new EventItemId(eventId), cancellationToken);
+        IActionResult? eventError = ValidateAdminEditableEvent(eventItem);
+        if (eventError is not null)
+            return eventError;
+
+        Seat[] rowSeats = HallSeatCatalog.GetAll(eventItem!.EnableAdditionalRow12A)
+            .Where(seat => string.Equals(seat.RowLabel, rowLabel, StringComparison.Ordinal))
+            .ToArray();
+        if (rowSeats.Length == 0)
+        {
+            return ValidationFailure(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                ["rowLabel"] = ["Укажите существующий ряд, включенный в конфигурацию мероприятия."]
+            });
+        }
+
+        HashSet<string> bookedSeatKeys = await dbContext.Set<ReservationSeat>()
+            .AsNoTracking()
+            .Where(item => item.EventItemId == eventItem.Id
+                && rowSeats.Select(seat => seat.SeatId).Contains(item.SeatKey))
+            .Select(item => item.SeatKey)
+            .ToHashSetAsync(cancellationToken);
+
+        EventSeatDesignation[] existing = await dbContext.EventSeatDesignations
+            .Where(item => item.EventItemId == eventItem.Id
+                && item.RowLabel == rowLabel)
+            .ToArrayAsync(cancellationToken);
+        Dictionary<(string RowLabel, int SeatNumber), EventSeatDesignation> existingBySeat =
+            existing.ToDictionary(item => (item.RowLabel, item.SeatNumber));
+
+        SeatDesignation? value = request.Designation switch
+        {
+            "vip" => SeatDesignation.Vip,
+            "organization" => SeatDesignation.Organization,
+            _ => null
+        };
+        int assignedCount = 0;
+        int skippedCount = 0;
+
+        foreach (Seat seat in rowSeats)
+        {
+            if (value is not null && bookedSeatKeys.Contains(seat.SeatId))
+            {
+                skippedCount++;
+                continue;
+            }
+
+            if (value is null)
+            {
+                if (existingBySeat.TryGetValue((seat.RowLabel, seat.SeatNumber), out EventSeatDesignation? designation))
+                    dbContext.EventSeatDesignations.Remove(designation);
+            }
+            else if (existingBySeat.TryGetValue((seat.RowLabel, seat.SeatNumber), out EventSeatDesignation? designation))
+            {
+                dbContext.Entry(designation).Property(item => item.Designation).CurrentValue = value.Value;
+            }
+            else
+            {
+                dbContext.EventSeatDesignations.Add(
+                    new EventSeatDesignation(eventItem.Id, seat.RowLabel, seat.SeatNumber, value.Value));
+            }
+            assignedCount++;
+        }
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception exception) when (
+            FindPostgresException(exception) is { SqlState: PostgresErrorCodes.SerializationFailure })
+        {
+            return Conflict(ApiResponse.Failure<object>(
+                "ROW_SEAT_UPDATE_CONFLICT",
+                "Состояние ряда изменилось параллельно. Обновите схему зала."));
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return Ok(ApiResponse.Ok(new
+        {
+            rowLabel,
+            designation = request.Designation is "none" ? null : request.Designation,
+            assignedCount,
+            skippedCount
+        }));
+    }
+
     [HttpDelete("events/{eventId:guid}/my-reservation")]
     [Authorize(Roles = AuthRoles.User)]
     public async Task<IActionResult> CancelMyReservation(Guid eventId, CancellationToken cancellationToken)

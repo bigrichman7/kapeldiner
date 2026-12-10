@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { SeatMap } from './SeatMap';
 
 describe('SeatMap', () => {
@@ -21,5 +21,20 @@ describe('SeatMap', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Ряд 12А, место 26, свободно' })).toBeInTheDocument();
+  });
+
+  it('allows selecting a whole row in designation mode', () => {
+    const onRowDesignation = vi.fn();
+    render(
+      <SeatMap
+        data={[{ seatId: '1-1', booked: false, designation: null, userId: null, userName: null }]}
+        selected={new Set()}
+        admin
+        onRowDesignation={onRowDesignation}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Назначить категорию всему ряду 1' }));
+    expect(onRowDesignation).toHaveBeenCalledWith('1');
   });
 });
