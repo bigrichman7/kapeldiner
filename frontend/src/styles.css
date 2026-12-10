@@ -51,6 +51,16 @@ small { color: var(--muted); font-size: .78rem; }
 .main-content { width: min(1320px, calc(100% - 48px)); margin: 0 auto; padding: 45px 0 64px; flex: 1; }
 .footer { padding: 22px; color: #88928c; text-align: center; font-size: .75rem; }
 .footer span { padding: 0 7px; }
+.footer-log-link { font-size: .68rem; opacity: .72; }
+.footer-log-link:hover { opacity: 1; }
+.email-log-panel { padding: 18px; }
+.email-log-toolbar { margin-bottom: 14px; }
+.email-log-date { max-width: 220px; }
+.email-log-table { font-size: .76rem; }
+.email-log-table th, .email-log-table td { padding: 9px 10px; vertical-align: top; }
+.email-log-success { background: #edf8ef; color: #1f682f; }
+.email-log-failure { background: #fff0ee; color: #96322c; }
+.email-log-error { display: block; margin-top: 3px; color: #96322c; }
 
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 30px; }
 .page-heading > div:first-child > .muted { max-width: 620px; }

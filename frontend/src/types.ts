@@ -155,6 +155,16 @@ export interface QuotaTemplate {
   items: QuotaTemplateItem[];
 }
 
+export interface EmailDeliveryLogEntry {
+  id: string;
+  sentAt: string;
+  subject: string;
+  recipientName: string;
+  recipientEmail: string;
+  succeeded: boolean;
+  errorMessage: string | null;
+}
+
 export interface Envelope<T> {
   success: boolean;
   data: T | null;

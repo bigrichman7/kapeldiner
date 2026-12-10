@@ -7,6 +7,7 @@ import { ProfilePage } from './pages/Profile';
 import { StatisticsPage } from './pages/Statistics';
 import { TicketVerificationPage } from './pages/TicketVerification';
 import { QuotaTemplatesPage } from './pages/QuotaTemplates';
+import { EmailDeliveryLogPage } from './pages/EmailDeliveryLog';
 import type { Role, Session } from './types';
 import { Alert, Button, Loading, PageHeading } from './ui';
 
@@ -66,6 +67,7 @@ export function App() {
                 <Route path="/admin/events/:eventId/edit" element={<EventFormPage />} />
                 <Route path="/admin/users" element={<UserManagementPage />} />
                 <Route path="/admin/quota-templates" element={<QuotaTemplatesPage />} />
+                <Route path="/admin/email-delivery-log" element={<EmailDeliveryLogPage />} />
                 <Route path="/admin/statistics" element={<StatisticsPage />} />
               </Route>
             </Route>
@@ -135,7 +137,12 @@ function AppLayout() {
         {error && <Alert variant="error">{error}</Alert>}
         <Outlet />
       </main>
-      <footer className="footer">Капельдинер <span>·</span> управление событиями и местами</footer>
+      <footer className="footer">
+        Капельдинер <span>·</span> управление событиями и местами
+        {session?.role === 'Administrator' && (
+          <><span>·</span><Link className="footer-log-link" to="/admin/email-delivery-log">Лог отправки писем</Link></>
+        )}
+      </footer>
     </div>
   );
 }

@@ -2,6 +2,10 @@ using System.Globalization;
 using System.Net;
 using System.Net.Mail;
 using System.Text;
+using KapeldinerService.Domain.Events;
+using KapeldinerService.Infrastructure.Postgres;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace KapeldinerService.Web.Auth;
 
@@ -77,8 +81,41 @@ public enum EmailSendResult
     Failed
 }
 
-public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEmailSender
+public sealed class SmtpUserEmailSender : IUserEmailSender
 {
+    private static readonly Action<ILogger, string, Exception?> LogDeliveryPersistenceFailure =
+        LoggerMessage.Define<string>(
+            LogLevel.Error,
+            new EventId(1, "EmailDeliveryLogPersistence"),
+            "Failed to persist email delivery log for {RecipientEmail}");
+
+    private readonly IConfiguration configuration;
+    private readonly IDbContextFactory<KapeldinerServiceDbContext>? dbContextFactory;
+    private readonly ILogger<SmtpUserEmailSender>? logger;
+
+    public SmtpUserEmailSender(IConfiguration configuration)
+    {
+        this.configuration = configuration;
+    }
+
+    public SmtpUserEmailSender(
+        IConfiguration configuration,
+        IDbContextFactory<KapeldinerServiceDbContext> dbContextFactory)
+    {
+        this.configuration = configuration;
+        this.dbContextFactory = dbContextFactory;
+    }
+
+    public SmtpUserEmailSender(
+        IConfiguration configuration,
+        IDbContextFactory<KapeldinerServiceDbContext> dbContextFactory,
+        ILogger<SmtpUserEmailSender> logger)
+    {
+        this.configuration = configuration;
+        this.dbContextFactory = dbContextFactory;
+        this.logger = logger;
+    }
+
     public async Task<EmailSendResult> SendCredentialsAsync(
         string email,
         string name,
@@ -87,7 +124,7 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
         CancellationToken cancellationToken)
     {
         UserEmailTemplate template = UserEmailTemplates.Credentials(name, login, password);
-        return await SendAsync(email, template.Subject, template.Body, cancellationToken);
+        return await SendAsync(email, name, template.Subject, template.Body, cancellationToken);
     }
 
     public Task<EmailSendResult> SendPasswordResetAsync(
@@ -100,7 +137,7 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
             + $"Администратор сменил пароль вашей учетной записи. Новый пароль: {password}\n\n"
             + "Если вы не ожидали этого письма, обратитесь к администратору.";
 
-        return SendAsync(email, "Новый пароль для Капельдинера", body, cancellationToken);
+        return SendAsync(email, name, "Новый пароль для Капельдинера", body, cancellationToken);
     }
 
     public Task<EmailSendResult> SendEventQuotaAsync(
@@ -117,7 +154,7 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
             startAt,
             availableSeats,
             configuration["PublicBaseUrl"]);
-        return SendAsync(email, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
+        return SendAsync(email, name, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
     }
 
     public Task<EmailSendResult> SendEventRescheduledAsync(
@@ -135,7 +172,7 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
             previousStartAt,
             newStartAt,
             availableSeats);
-        return SendAsync(email, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
+        return SendAsync(email, name, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
     }
 
     public Task<EmailSendResult> SendEventQuotaChangedAsync(
@@ -151,7 +188,7 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
             eventTitle,
             startAt,
             availableSeats);
-        return SendAsync(email, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
+        return SendAsync(email, name, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
     }
 
     public Task<EmailSendResult> SendEventAccessRemovedAsync(
@@ -162,7 +199,7 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
         CancellationToken cancellationToken)
     {
         UserEmailTemplate template = UserEmailTemplates.EventAccessRemoved(name, eventTitle, startAt);
-        return SendAsync(email, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
+        return SendAsync(email, name, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
     }
 
     public Task<EmailSendResult> SendEventCancelledAsync(
@@ -176,7 +213,7 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
         CancellationToken cancellationToken)
     {
         UserEmailTemplate template = UserEmailTemplates.EventCancelled(name, eventTitle, startAt);
-        return SendAsync(email, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
+        return SendAsync(email, name, template.Subject, template.Body, cancellationToken, htmlBody: template.HtmlBody);
     }
 
     public Task<EmailSendResult> SendTicketsAsync(
@@ -189,6 +226,7 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
         UserEmailTemplate template = UserEmailTemplates.Tickets(name, eventTitle);
         return SendAsync(
             email,
+            name,
             template.Subject,
             template.Body,
             cancellationToken,
@@ -198,6 +236,7 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
 
     private async Task<EmailSendResult> SendAsync(
         string email,
+        string name,
         string subject,
         string body,
         CancellationToken cancellationToken,
@@ -213,13 +252,17 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
             || string.IsNullOrWhiteSpace(configuration["Email:Smtp:Port"])
             || (string.IsNullOrWhiteSpace(userName) != string.IsNullOrWhiteSpace(passwordSetting)))
         {
-            return EmailSendResult.NotConfigured;
+            EmailSendResult notConfigured = EmailSendResult.NotConfigured;
+            await RecordDeliveryAsync(name, email, subject, notConfigured, "SMTP is not configured", cancellationToken);
+            return notConfigured;
         }
 
         if (!int.TryParse(configuration["Email:Smtp:Port"], NumberStyles.None, CultureInfo.InvariantCulture, out int port)
             || port is < 1 or > 65535)
         {
-            return EmailSendResult.NotConfigured;
+            EmailSendResult notConfigured = EmailSendResult.NotConfigured;
+            await RecordDeliveryAsync(name, email, subject, notConfigured, "SMTP port is invalid", cancellationToken);
+            return notConfigured;
         }
 
         string fromName = configuration["Email:Smtp:FromName"] ?? "Капельдинер";
@@ -249,7 +292,9 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
         }
         catch (FormatException)
         {
-            return EmailSendResult.NotConfigured;
+            EmailSendResult notConfigured = EmailSendResult.NotConfigured;
+            await RecordDeliveryAsync(name, email, subject, notConfigured, "Recipient or sender email address is invalid", cancellationToken);
+            return notConfigured;
         }
 
         using var client = new SmtpClient(host, port)
@@ -265,11 +310,48 @@ public sealed class SmtpUserEmailSender(IConfiguration configuration) : IUserEma
         try
         {
             await client.SendMailAsync(message, cancellationToken);
+            await RecordDeliveryAsync(name, email, subject, EmailSendResult.Sent, null, cancellationToken);
             return EmailSendResult.Sent;
         }
-        catch (SmtpException)
+        catch (SmtpException exception)
         {
+            await RecordDeliveryAsync(name, email, subject, EmailSendResult.Failed, exception.Message, cancellationToken);
             return EmailSendResult.Failed;
+        }
+    }
+
+    private async Task RecordDeliveryAsync(
+        string recipientName,
+        string recipientEmail,
+        string subject,
+        EmailSendResult result,
+        string? errorMessage,
+        CancellationToken cancellationToken)
+    {
+        if (dbContextFactory is null)
+            return;
+        try
+        {
+            await using KapeldinerServiceDbContext dbContext =
+                await dbContextFactory.CreateDbContextAsync(cancellationToken);
+            dbContext.EmailDeliveryLogs.Add(new EmailDeliveryLog(
+                recipientName,
+                recipientEmail,
+                subject,
+                result == EmailSendResult.Sent,
+                DateTime.UtcNow,
+                result == EmailSendResult.Sent ? null : errorMessage));
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+        {
+            if (logger is not null)
+                LogDeliveryPersistenceFailure(logger, recipientEmail, exception);
+        }
+        catch (InvalidOperationException exception)
+        {
+            if (logger is not null)
+                LogDeliveryPersistenceFailure(logger, recipientEmail, exception);
         }
     }
 }
